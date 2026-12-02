@@ -1,5 +1,5 @@
 function KPI = CalculateKPI(brakePower_W, fuelFlow_kg_s, ...
-    LHV_J_kg, CO2Flow_kg_s, NOxFlow_kg_s)
+    LHV_J_kg, CO2Flow_kg_s, NOxFlow_kg_s, indicatedPower_W)
 % Calculate KPIs for one engine operating point.
 %
 % Inputs:
@@ -26,10 +26,18 @@ BSFC_g_kWh = fuelFlow_kg_s / brakePower_W * conversionFactor;
 BSCO2_g_kWh = CO2Flow_kg_s / brakePower_W * conversionFactor;
 BSNOx_g_kWh = NOxFlow_kg_s / brakePower_W * conversionFactor;
 
+% Net indicated power is optional for existing five-input callers.
+if nargin < 6 || ~isfinite(indicatedPower_W) || indicatedPower_W <= 0
+    indicatedPower_W = NaN;
+end
 % Results table
 KPI = table(brakeEfficiency, BSFC_g_kWh, ...
     BSCO2_g_kWh, BSNOx_g_kWh, ...
     'VariableNames', {'BrakeEfficiency', 'BSFC_g_kWh', ...
     'BSCO2_g_kWh', 'BSNOx_g_kWh'});
 
+KPI.IndicatedEfficiency = indicatedPower_W / fuelPower_W;
+KPI.ISFC_g_kWh = fuelFlow_kg_s / indicatedPower_W * conversionFactor;
+KPI.ISCO2_g_kWh = CO2Flow_kg_s / indicatedPower_W * conversionFactor;
+KPI.ISNOx_g_kWh = NOxFlow_kg_s / indicatedPower_W * conversionFactor;
 end

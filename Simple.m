@@ -287,7 +287,7 @@ fprintf('Indicated power at %.0f rpm = %.3f kW\n', ...
 
 %% Compare original and reference-selected pressure
 
-figure('Name', 'Pressure reference check', ...
+fReference = figure('Name', 'Pressure reference check', ...
     'NumberTitle', 'off');
 
 subplot(2,1,1);
@@ -338,12 +338,40 @@ IndicatedResults = table( ...
 disp('INDICATED RESULTS AND FUEL FLOW');
 disp(IndicatedResults);
 % Calculate all four brake-specific KPIs.
+% Enter representative readings from the undiluted exhaust for this trial.
+CO2_vol_pct = NaN;
+NOx_ppmv = NaN;
+exhaustBasis = "wet (assumed)";
+waterMol_pct = NaN;
+if ~exist('batchFastFile','var')
+    fprintf('Enter analyser readings for %s (Enter skips a value).\n', test.TestName);
+    CO2_vol_pct = readExhaustValue('CO2 [vol %]: ', 0, 100);
+    NOx_ppmv = readExhaustValue('NOx [ppm by volume]: ', 0, 1e6);
+end
+
+% Approximate lean wet exhaust with an air-like mean molar mass.
+exhaustMolarMass_kg_mol = 0.02897;
+flowOnBasis_mol_s = NaN;
+if isfinite(CO2_vol_pct) || isfinite(NOx_ppmv)
+    flowOnBasis_mol_s = test.exhaustFlow_kg_s / exhaustMolarMass_kg_mol;
+    if isfinite(flowOnBasis_mol_s) && flowOnBasis_mol_s > 0
+        if isfinite(CO2_vol_pct)
+            test.CO2Flow_kg_s = CO2_vol_pct/100 * flowOnBasis_mol_s * 0.0440095;
+        end
+        if isfinite(NOx_ppmv)
+            test.NOxFlow_kg_s = NOx_ppmv/1e6 * flowOnBasis_mol_s * 0.0460055;
+        end
+    else
+        fprintf('Readings recorded. Conversion needs a positive exhaust flow estimate.\n');
+    end
+end
+
 KPI = CalculateKPI( ...
     test.brakePower_W, ...
     test.fuelFlow_kg_s, ...
     test.LHV_J_kg, ...
     test.CO2Flow_kg_s, ...
-    test.NOxFlow_kg_s);
+    test.NOxFlow_kg_s, indicatedPower_W);
 
 disp('INPUT DATA FOR THE SELECTED OPERATING POINT');
 
@@ -354,7 +382,7 @@ disp(test(:, { ...
     'LHV_J_kg', ...
     'brakePower_W'}));
 
-disp('BRAKE-SPECIFIC KPI');
+disp('BRAKE AND INDICATED KPIs (efficiencies are fractions)');
 disp(KPI);
 
 
@@ -366,7 +394,7 @@ dpMeandCa = gradient(pMean, Ca(:,1)); % The derivative of the mean pressure over
 sgolayOrder = 6; framelen = 35;    % These values will need some adjustments
 psg = smoothdata(pMean, 'sgolay', framelen, 'Degree', sgolayOrder);dpsgdCa = gradient(psg, Ca(:, 1)); % Filtered pressure derivative
 
-figure
+fDerivative = figure;
 plot(Ca(:,1), dpMeandCa, 'b', ...
      Ca(:,1), dpsgdCa, 'r'); % Plots The dp/dCa-Ca diagram, as seen in HB appendix
 xlim([-60, 60])
@@ -491,7 +519,7 @@ fprintf('Estimated gas temperature: %.1f to %.1f K\n', ...
 fprintf('NASA air gamma: %.4f to %.4f\n', ...
     min(k(closed)), max(k(closed)));
 
-figure;
+fRate = figure;
 
 subplot(2,1,1);
 plot(angle, T);
@@ -561,7 +589,7 @@ disp(CAstatus);
 
 %% Heat-release plots
 
-figure;
+fCumulative = figure;
 
 subplot(2,1,1);
 
@@ -714,3 +742,80 @@ disp(FilterSensitivity);
 
 
 
+
+%% Save results for this trial
+[~, inputStem] = fileparts(FullName);
+trialName = regexprep(inputStem, '_fdaq$', '', 'ignorecase');
+resultsRoot = fullfile(fileparts(mfilename('fullpath')), 'Results');
+if ~isfolder(resultsRoot)
+    mkdir(resultsRoot);
+end
+trialDir = fullfile(resultsRoot, trialName);
+metrics = [IndicatedResults, KPI];
+metrics.CO2_vol_pct = CO2_vol_pct;
+metrics.NOx_ppmv = NOx_ppmv;
+metrics.ExhaustBasis = exhaustBasis;
+metrics.ExhaustWater_mol_pct = waterMol_pct;
+metrics.EstExhaustFlow_kg_s = test.exhaustFlow_kg_s;
+metrics.EstFlowOnBasis_mol_s = flowOnBasis_mol_s;
+metrics.CO2Flow_kg_s = test.CO2Flow_kg_s;
+metrics.NOxFlow_kg_s = test.NOxFlow_kg_s;
+metrics.EngineSpeed_rpm = engineSpeed_rpm;
+metrics.Cycles = Ncycles;
+metrics.SelectedCycle = iselect;
+metrics.SelectedWork_J = Wi;
+metrics.WorkSD_J = std(WiAll);
+metrics.PeakMeanPressure_bar = max(pMean)/bara;
+metrics.NetApparentHeat_J = netApparentHeat_J;
+metrics.CA10_deg = CA10;
+metrics.CA50_deg = CA50;
+metrics.CA90_deg = CA90;
+metrics.CA10to90_deg = CA90 - CA10;
+
+plots = [f1, f2, fMean, fReference, fDerivative, fRate, fCumulative];
+names = {'01_CylinderPressure','02_SingleCyclePV','03_MeanPV', ...
+    '04_PressureReference','05_PressureDerivative','06_HeatReleaseRate', ...
+    '07_CumulativeHeatRelease'};
+
+% Finish all exports before moving the previous results.
+stageDir = tempname(resultsRoot);
+mkdir(stageDir);
+backupDir = tempname(resultsRoot);
+try
+    writetable(metrics, fullfile(stageDir,'metrics.csv'));
+    for k = 1:numel(plots)
+        exportgraphics(plots(k), fullfile(stageDir,[names{k} '.png']), ...
+            'Resolution',300);
+    end
+    if isfolder(trialDir)
+        movefile(trialDir, backupDir);
+    end
+    movefile(stageDir, trialDir);
+catch exportError
+    if isfolder(backupDir) && ~isfolder(trialDir)
+        movefile(backupDir, trialDir);
+    end
+    if isfolder(stageDir)
+        rmdir(stageDir,'s');
+    end
+    rethrow(exportError);
+end
+if isfolder(backupDir)
+    rmdir(backupDir,'s');
+end
+fprintf('Saved metrics.csv and %d figures to %s\n',numel(plots),trialDir);
+
+function value = readExhaustValue(prompt, minimum, maximum)
+while true
+    raw = strtrim(input(prompt,'s'));
+    if isempty(raw)
+        value = NaN;
+        return
+    end
+    value = str2double(strrep(raw, ',', '.'));
+    if isreal(value) && isfinite(value) && value >= minimum && value <= maximum
+        return
+    end
+    fprintf('Value outside the expected range. Enter a number or press Enter to skip.\n');
+end
+end
