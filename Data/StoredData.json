@@ -1,0 +1,30 @@
+[
+    {
+        "Fuel": "B7",
+        "Run": {
+            "SOI": -3.2,
+            "KPI": {
+                "BrakeEfficiency": NaN,
+                "BSFC_g_kWh": NaN,
+                "BSCO2_g_kWh": NaN,
+                "BSNOx_g_kWh": NaN
+            }
+        },
+        "LHV": 43000000.0
+    },
+    {
+        "Fuel": "HVO100",
+        "Run": [],
+        "LHV": []
+    },
+    {
+        "Fuel": "Diesel_OME12p5",
+        "Run": [],
+        "LHV": []
+    },
+    {
+        "Fuel": "Diesel_OME25",
+        "Run": [],
+        "LHV": []
+    }
+]
