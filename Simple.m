@@ -64,9 +64,41 @@ p               = reshape(dataIn(:,2),[],Ncycles)*bara; % type 'help reshape' in
 % Settings for the selected measurement. Change these for another fuel/run.
 engineSpeed_rpm = 1500;
 
-% Diesel/B7 REFERENCE values: confirm or replace for the actual fuel.
-runInputs.LHV_J_kg = 43e6;
-runInputs.Density_kg_m3 = 836.1;
+% Fuel order for prompts, property vectors and optional batchFuelVolPct.
+fuelNames = ["HVO","GTL","B7","OME3"];
+% HVO/GTL: doi:10.3389/fmech.2025.1582708, Table 2 (density at 15 C).
+% B7: original project inputs. Pure OME3: Energy & Fuels 35 (2021)
+% 13550, Table S3 (density at 298 K). Reference values are approximate.
+componentDensity = [779.1, 773.1, 836.1, 1020]; % kg/m3
+componentLHV = [44.20, 43.66, 43.00, 19.14];   % MJ/kg
+CO2_vol_pct = NaN;
+NOx_ppmv = NaN;
+exhaustBasis = "wet (assumed)";
+waterMol_pct = NaN;
+if ~exist('batchFastFile','var')
+    fprintf('Enter analyser readings for %s (Enter skips a value).\n', FullName);
+    CO2_vol_pct = readExhaustValue('CO2 [vol %]: ', 0, 100);
+    NOx_ppmv = readExhaustValue('NOx [ppm by volume]: ', 0, 1e6);
+    fuelPct = readFuelBlend(fuelNames);
+elseif exist('batchFuelVolPct','var')
+    fuelPct = batchFuelVolPct;
+else
+    fuelPct = [0 0 100 0];
+    fprintf('Batch run: using the original 100%% B7 default.\n');
+end
+
+validateattributes(fuelPct, {'numeric'}, ...
+    {'real','finite','vector','numel',4,'>=',0,'<=',100});
+if abs(sum(fuelPct)-100) > 1e-6
+    error('Fuel volume percentages must add to 100.');
+end
+fuelPct = reshape(double(fuelPct),1,4);
+volumeFraction = fuelPct / sum(fuelPct);
+massPerVolume = volumeFraction .* componentDensity;
+runInputs.Density_kg_m3 = sum(massPerVolume);
+runInputs.LHV_J_kg = 1e6 * sum(massPerVolume .* componentLHV) ...
+    / runInputs.Density_kg_m3;
+fprintf('Blend LHV: %.3f MJ/kg (reference properties)\n', runInputs.LHV_J_kg/1e6);
 
 % These are measurements for THIS operating point, not the whole experiment day.
 % Keep NaN where a measurement is unavailable. Do not enter vol% or ppm here.
@@ -339,16 +371,6 @@ disp('INDICATED RESULTS AND FUEL FLOW');
 disp(IndicatedResults);
 % Calculate all four brake-specific KPIs.
 % Enter representative readings from the undiluted exhaust for this trial.
-CO2_vol_pct = NaN;
-NOx_ppmv = NaN;
-exhaustBasis = "wet (assumed)";
-waterMol_pct = NaN;
-if ~exist('batchFastFile','var')
-    fprintf('Enter analyser readings for %s (Enter skips a value).\n', test.TestName);
-    CO2_vol_pct = readExhaustValue('CO2 [vol %]: ', 0, 100);
-    NOx_ppmv = readExhaustValue('NOx [ppm by volume]: ', 0, 1e6);
-end
-
 % Approximate lean wet exhaust with an air-like mean molar mass.
 exhaustMolarMass_kg_mol = 0.02897;
 flowOnBasis_mol_s = NaN;
@@ -752,6 +774,12 @@ if ~isfolder(resultsRoot)
 end
 trialDir = fullfile(resultsRoot, trialName);
 metrics = [IndicatedResults, KPI];
+metrics.HVO_vol_pct = fuelPct(1);
+metrics.GTL_vol_pct = fuelPct(2);
+metrics.B7_vol_pct = fuelPct(3);
+metrics.OME3_vol_pct = fuelPct(4);
+metrics.BlendLHV_MJ_kg = runInputs.LHV_J_kg / 1e6;
+metrics.BlendDensity_kg_m3 = runInputs.Density_kg_m3;
 metrics.CO2_vol_pct = CO2_vol_pct;
 metrics.NOx_ppmv = NOx_ppmv;
 metrics.ExhaustBasis = exhaustBasis;
@@ -772,6 +800,24 @@ metrics.CA50_deg = CA50;
 metrics.CA90_deg = CA90;
 metrics.CA10to90_deg = CA90 - CA10;
 
+% Summarise uncertainty separately from the point estimates and plots.
+slowForUncertainty = ReadSlowDAQ(test.SlowFile, engineSpeed_rpm);
+% Evaluate the effect of correcting the specified pressure-channel delay.
+delay_deg = engineSpeed_rpm * 6 * 15e-6;
+vEarlier = CylinderVolume(Ca - delay_deg, Cyl);
+workEarlierByCycle_J = zeros(Ncycles, 1);
+for iCycle = 1:Ncycles
+    volumeClosed = [vEarlier(:,iCycle); vEarlier(1,iCycle)];
+    pressureClosed = [p(:,iCycle); p(1,iCycle)];
+    workEarlierByCycle_J(iCycle) = trapz(volumeClosed, pressureClosed);
+end
+workEarlier_J = mean(workEarlierByCycle_J);
+uncertainty = trialKpiMargins(test, WiAll, workEarlier_J, Vd, ...
+    engineSpeed_rpm, slowForUncertainty.fuelFlow_kg_s, CO2_vol_pct, ...
+    NOx_ppmv, exhaustMolarMass_kg_mol);
+disp('KPI MARGINS (partial standard uncertainty, in each result''s units)');
+disp(uncertainty);
+
 plots = [f1, f2, fMean, fReference, fDerivative, fRate, fCumulative];
 names = {'01_CylinderPressure','02_SingleCyclePV','03_MeanPV', ...
     '04_PressureReference','05_PressureDerivative','06_HeatReleaseRate', ...
@@ -783,6 +829,7 @@ mkdir(stageDir);
 backupDir = tempname(resultsRoot);
 try
     writetable(metrics, fullfile(stageDir,'metrics.csv'));
+    writetable(uncertainty, fullfile(stageDir,'kpi_uncertainty.csv'));
     for k = 1:numel(plots)
         exportgraphics(plots(k), fullfile(stageDir,[names{k} '.png']), ...
             'Resolution',300);
@@ -803,7 +850,24 @@ end
 if isfolder(backupDir)
     rmdir(backupDir,'s');
 end
-fprintf('Saved metrics.csv and %d figures to %s\n',numel(plots),trialDir);
+fprintf('Saved metrics.csv, kpi_uncertainty.csv and %d figures to %s\n',numel(plots),trialDir);
+
+function pct = readFuelBlend(names)
+while true
+    fprintf('Enter fuel percentages by volume (Enter = 0). Total must be 100%%.\n');
+    pct = zeros(1,numel(names));
+    for i = 1:numel(names)
+        value = readExhaustValue(sprintf('%s [vol %%]: ', names(i)), 0, 100);
+        if isfinite(value)
+            pct(i) = value;
+        end
+    end
+    if abs(sum(pct)-100) <= 1e-6
+        return
+    end
+    fprintf('Entered total: %g%%. Please re-enter the blend.\n', sum(pct));
+end
+end
 
 function value = readExhaustValue(prompt, minimum, maximum)
 while true
@@ -817,5 +881,101 @@ while true
         return
     end
     fprintf('Value outside the expected range. Enter a number or press Enter to skip.\n');
+end
+end
+
+function report = trialKpiMargins(t, work, workEarlier, vd, rpm, fuelSamples, co2, nox, molarMass)
+% Each column is a KPI. The functions that produce the trial's point
+% estimates are reused for the perturbations so KPI units stay consistent.
+w = mean(work);
+fuel = t.fuelFlow_kg_s;
+base = evaluate(w, fuel, co2, nox);
+names = string(base.Properties.VariableNames);
+values = base{:,:};
+n = width(base);
+sources = ["Mean cycle work"; "Mean fuel flow"; "CO2 analyser"; "NOx analyser"];
+u = nan(4,n);
+% For stationary independent samples, u(mean) = sample SD / sqrt(N).
+uWork = standardError(work);
+uFuel = standardError(fuelSamples);
+% AREX 40-D manual section 16. Use the larger of the listed absolute
+% tolerance and 5% of reading; assume a rectangular distribution.
+uCO2 = analyserU(co2, 0.3, 20);
+uNOx = analyserU(nox, 25, 5000);
+inputs = [w, fuel, co2, nox];
+sigmas = [uWork,uFuel,uCO2,uNOx];
+relevant = false(4,n);
+for i = 1:4
+    if ~isfinite(inputs(i))
+        continue
+    end
+    step = max(abs(inputs(i))*1e-6, 1e-9);
+    args = num2cell(inputs);
+    args{i} = inputs(i) + step;
+    shifted = evaluate(args{:});
+    slope = (shifted{:,:} - values) / step;
+    relevant(i,:) = isfinite(slope) & slope ~= 0;
+    u(i,:) = abs(slope) * sigmas(i);
+end
+
+timed = evaluate(workEarlier, fuel, co2, nox);
+deltaTiming = timed{:,:} - values;
+report = table('Size',[0 5], 'VariableTypes', ...
+    {'string','string','double','double','string'}, 'VariableNames', ...
+    {'KPI','EntryType','Estimate','Margin','Interpretation'});
+notes = ["SD of cycle work / sqrt(cycles), propagated"; ...
+    "SD of SlowDAQ fuel flow / sqrt(samples), propagated"; ...
+    "AREX CO2 tolerance / sqrt(3), propagated"; ...
+    "AREX NOx tolerance / sqrt(3), propagated"];
+for j = 1:n
+    included = relevant(:,j) & isfinite(u(:,j));
+    margin = NaN;
+    status = "No quantified source";
+    if ~isfinite(values(j))
+        status = "Required input unavailable";
+    elseif any(included)
+        margin = norm(u(included,j));
+        status = "Partial 1-standard-uncertainty; independent sources";
+    end
+    report(end+1,:) = {names(j),"Summary",values(j),margin,status};
+    for i = find(relevant(:,j)).'
+        report(end+1,:) = {names(j),sources(i),NaN,u(i,j),notes(i)};
+    end
+    if relevant(1,j) && isfinite(deltaTiming(j))
+        report(end+1,:) = {names(j),"15 us timing scenario",NaN, ...
+            deltaTiming(j),"Signed change for earlier pressure alignment; outside combined margin"};
+    end
+end
+
+    function out = evaluate(workJ, fuelRate, co2Reading, noxReading)
+        % A fuel-flow change affects both fuel input and estimated exhaust flow.
+        exhaustMol = (t.exhaustFlow_kg_s + (fuelRate-fuel)) / molarMass;
+        co2Rate = t.CO2Flow_kg_s;
+        noxRate = t.NOxFlow_kg_s;
+        if isfinite(co2Reading) && isfinite(exhaustMol) && exhaustMol > 0
+            co2Rate = co2Reading/100 * exhaustMol * 0.0440095;
+        end
+        if isfinite(noxReading) && isfinite(exhaustMol) && exhaustMol > 0
+            noxRate = noxReading/1e6 * exhaustMol * 0.0460055;
+        end
+        powerW = workJ * rpm / 120;
+        outputs = CalculateKPI(t.brakePower_W,fuelRate,t.LHV_J_kg, ...
+            co2Rate,noxRate,powerW);
+        out = [table(workJ,workJ/vd/1e5,powerW/1000,fuelRate*1000, ...
+            'VariableNames',{'MeanWork_J','MeanIMEP_bar','IndicatedPower_kW','FuelFlow_g_s'}), outputs];
+    end
+end
+
+function u = standardError(samples)
+u = NaN;
+if numel(samples) >= 2 && all(isfinite(samples(:)))
+    u = std(samples(:)) / sqrt(numel(samples));
+end
+end
+
+function u = analyserU(value, absoluteTolerance, upperRange)
+u = NaN;
+if isfinite(value) && value >= 0 && value <= upperRange
+    u = max(absoluteTolerance,0.05*value) / sqrt(3);
 end
 end
