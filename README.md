@@ -63,7 +63,8 @@ Different fuels can have different numbers of tests and different timing sweeps.
 
 6. **Save the script and click Run.** Run the whole `Simple.m`. Read `IndicatedResults`, `KPI`, the CA table and `CAstatus` in the Command Window. Inspect the p–V, pressure and heat-release plots. The example cycle is cycle 10, or the last available cycle if fewer were recorded.
 
-7. **Save the results before choosing another file** using Section 4. To analyse the next operating point, change the filename in `FullName`, check the inputs and run again. To analyse another fuel, also change the folder and fuel properties.
+
+7. **Once running you will be prompted for CO2 in vol% and NOx in ppm, you can skip these steps by pressing enter on the console, however they are necesarry for the indicated specific KPIs which are quite important for the reasoning.** Once its running your typed answer to prompts will simply be the number for vol% followed by ppm. --> example sequence --> start program --> type "2.1" then enter --> type "255" then enter. The full sequence is then complete. 
 
 **One run processes the selected pair, not every file in the folder.** You do not need to enter the number of tests or a list of injection angles, or edit a filename list in `GetTestData.m`.
 
@@ -92,36 +93,7 @@ Keep the `Nasa` folder with the project. Helper functions are called by `Simple.
 Current smoothing is order 6 with a 35-sample window. The geometry, TDC reference and valve-event angles also need to match the installation. TDC is 0°; negative angles are before TDC and positive angles after it. Commanded injection timing is a separate setting from the calculated CA values.
 
 ## 4. Save and compare results
-
-`Simple.m` currently **does not save results automatically**. Save before the next run clears the Workspace. After a successful complete run, the following Command Window commands save one folder per input filename:
-
-```matlab
-[~, runName] = fileparts(FullName);
-outFolder = fullfile('Results', runName);
-if ~exist(outFolder, 'dir')
-    mkdir(outFolder);
-end
-
-Result = [IndicatedResults, KPI];
-Result.Speed_rpm = engineSpeed_rpm;
-Result.LHV_J_kg = test.LHV_J_kg;
-Result.CA10_deg = CA10;
-Result.CA50_deg = CA50;
-Result.CA90_deg = CA90;
-Result.CAstatus = string(CAstatus);
-Result.WindowStart_deg = analysisWindow_deg(1);
-Result.WindowEnd_deg = analysisWindow_deg(2);
-Result.FilterLength_samples = framelen;
-Result.FilterOrder = sgolayOrder;
-writetable(Result, fullfile(outFolder, 'Summary.csv'));
-writetable(IntervalSensitivity, fullfile(outFolder, 'Intervals.csv'));
-writetable(FilterSensitivity, fullfile(outFolder, 'Filters.csv'));
-```
-
-Save figures from their windows. Re-exporting the same run overwrites its CSVs. Keep the code version and settings used for the results.
-
-For comparisons, collect the summary rows in a spreadsheet and keep the fuel, source filename and commanded timing visible. Compare similar **measured IMEP** and speed, using the same processing settings. Sweeps do not need identical angles: show the measured points that exist. A higher pressure peak alone does not mean better efficiency, and fuel mass flow alone does not account for different heating values.
-
+**Changed. The code now automatically saved the current run's graphs and a csv containing at relevant data points. The graphs still create pop ups which allows for any user to modify the way data is presented, useful in the case of trying to make specific graphics for presentations or reports, however more rudimentary versions are already automatically downloaded. 
 ## 5. Why are `brakePower_W` and the brake-specific KPI still `NaN`?
 
 **The required shaft-power measurement has not been supplied.** The listed FastDAQ and SlowDAQ channels do not contain brake power or torque. `GetTestData.m` therefore keeps the `NaN` entered in `runInputs.brakePower_W`; it cannot obtain shaft power from those files.
