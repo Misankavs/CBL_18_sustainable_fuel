@@ -20,6 +20,13 @@ volperc = 0.01; % Emissions are in volume percentages
 ppm     = 1e-6; % Some are in ppm (also a volume- not a mass-fraction)
 g       = 1e-3;
 s       = 1;
+%% Manual Inputs
+fuelPct = [0, 0, 12.5, 87.5]; % The volume % of the fuel, [HVO, GL, B7, OME3]
+CO2_vol_pct = 3.13;         % The volume percentage of CO2 in the exhaust gasses
+NOx_ppmv = 284;          % The amount of NOx in the exhaust gasses in parts per million
+CaSOI = -14;           % The crank angle at the start of injection [deg]
+FullName = fullfile('Data','OME87.5_data', ...    % The name of the experimental data file
+    '20261203_0000005_Test1_03.12.2026_OME3_3.0bar_14bTDC_fdaq.txt');
 %% Load NASA maybe you need it at some point?
 % Global (for the Nasa database in case you wish to use it).
 global Runiv
@@ -37,15 +44,11 @@ CaIVO = -355;
 CaIVC = -135;
 CaEVO = 149;
 CaEVC = -344;
-CaSOI = -3.2;
 % Write a function [V] = CylinderVolume(Ca,Cyl) that will give you Volume
 % for the given Cyl geometry. If you can do that you can create pV-diagrams
 %% Load data (if txt file)
 if exist('batchFastFile','var')
     FullName = batchFastFile;
-else
-    FullName = fullfile('Data','Diesel_data', ...
-    '20261124_0000002_group18_diesel_1.5_16_fdaq.txt');
 end
 dataIn          = table2array(readtable(FullName));
 [Nrows,Ncols]   = size(dataIn);                    % Determine size of array
@@ -71,20 +74,11 @@ fuelNames = ["HVO","GTL","B7","OME3"];
 % 13550, Table S3 (density at 298 K). Reference values are approximate.
 componentDensity = [779.1, 773.1, 836.1, 1020]; % kg/m3
 componentLHV = [44.20, 43.66, 43.00, 19.14];   % MJ/kg
-CO2_vol_pct = NaN;
-NOx_ppmv = NaN;
 exhaustBasis = "wet (assumed)";
 waterMol_pct = NaN;
-if ~exist('batchFastFile','var')
-    fprintf('Enter analyser readings for %s (Enter skips a value).\n', FullName);
-    CO2_vol_pct = readExhaustValue('CO2 [vol %]: ', 0, 100);
-    NOx_ppmv = readExhaustValue('NOx [ppm by volume]: ', 0, 1e6);
-    fuelPct = readFuelBlend(fuelNames);
-elseif exist('batchFuelVolPct','var')
+
+if exist('batchFuelVolPct','var')
     fuelPct = batchFuelVolPct;
-else
-    fuelPct = [0 0 100 0];
-    fprintf('Batch run: using the original 100%% B7 default.\n');
 end
 
 validateattributes(fuelPct, {'numeric'}, ...
@@ -869,20 +863,6 @@ while true
 end
 end
 
-function value = readExhaustValue(prompt, minimum, maximum)
-while true
-    raw = strtrim(input(prompt,'s'));
-    if isempty(raw)
-        value = NaN;
-        return
-    end
-    value = str2double(strrep(raw, ',', '.'));
-    if isreal(value) && isfinite(value) && value >= minimum && value <= maximum
-        return
-    end
-    fprintf('Value outside the expected range. Enter a number or press Enter to skip.\n');
-end
-end
 
 function report = trialKpiMargins(t, work, workEarlier, vd, rpm, fuelSamples, co2, nox, molarMass)
 % Each column is a KPI. The functions that produce the trial's point
@@ -979,3 +959,4 @@ if isfinite(value) && value >= 0 && value <= upperRange
     u = max(absoluteTolerance,0.05*value) / sqrt(3);
 end
 end
+us(repo)
