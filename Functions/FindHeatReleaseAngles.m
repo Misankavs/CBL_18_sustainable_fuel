@@ -1,5 +1,5 @@
-function [CA,target_J,totalHeat_J,status] = ...
-    FindHeatReleaseAngles(angle,aHR,interval_deg)
+function [CA,target_J,totalHeat_J,status, q] = ...
+    FindHeatReleaseAngles(angle,aHR,interval_deg, CaSOI)
 % CA fractions of the net apparent heat increment in an explicit interval.
 % Negative heat is retained. First upward crossings are used.
 
@@ -18,7 +18,9 @@ if numel(angle) ~= numel(aHR) || numel(angle) < 3 || ...
         any(~isfinite(interval_deg)) || ...
         interval_deg(1) >= interval_deg(2) || ...
         interval_deg(1) < angle(1) || ...
-        interval_deg(2) > angle(end)
+        interval_deg(2) > angle(end)|| ...
+        interval_deg(1) >= CaSOI || ...
+        interval_deg(2) < CaSOI
     return
 end
 
@@ -28,14 +30,14 @@ inside = angle > interval_deg(1) & angle < interval_deg(2);
 a = [interval_deg(1); angle(inside); interval_deg(2)];
 q = interp1(angle,aHR,a,'linear');
 
-totalHeat_J = q(end) - q(1);
+totalHeat_J = max(q(angle(inside)>=CaSOI))-min(q(angle(inside)>=CaSOI));
 
 if ~isfinite(totalHeat_J) || totalHeat_J <= 0
     status = "Unavailable: no positive net heat increment";
     return
 end
 
-target_J = q(1) + [0.1; 0.5; 0.9] * totalHeat_J;
+target_J = min(q) + [0.1; 0.5; 0.9] * totalHeat_J;
 
 for i = 1:3
 

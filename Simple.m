@@ -21,12 +21,12 @@ ppm     = 1e-6; % Some are in ppm (also a volume- not a mass-fraction)
 g       = 1e-3;
 s       = 1;
 %% Manual Inputs
-fuelPct = [0, 0, 12.5, 87.5]; % The volume % of the fuel, [HVO, GL, B7, OME3]
-CO2_vol_pct = 3.13;         % The volume percentage of CO2 in the exhaust gasses
-NOx_ppmv = 284;          % The amount of NOx in the exhaust gasses in parts per million
+fuelPct = [0, 0, 100, 0]; % The volume % of the fuel, [HVO, GL, B7, OME3]
+CO2_vol_pct = 1.79;         % The volume percentage of CO2 in the exhaust gasses
+NOx_ppmv = 133;          % The amount of NOx in the exhaust gasses in parts per million
 CaSOI = -14;           % The crank angle at the start of injection [deg]
-FullName = fullfile('Data','OME87.5_data', ...    % The name of the experimental data file
-    '20261203_0000005_Test1_03.12.2026_OME3_3.0bar_14bTDC_fdaq.txt');
+FullName = fullfile('Data', 'Diesel_data', ...    % The name of the experimental data file
+    '20261124_0000001_group18_diesel_1.5_14_fdaq.txt');
 %% Load NASA maybe you need it at some point?
 % Global (for the Nasa database in case you wish to use it).
 global Runiv
@@ -593,7 +593,7 @@ aHR(closed) = aHR(closed) - qReference;
 
 [CA,target_J,netApparentHeat_J,CAstatus] = ...
     FindHeatReleaseAngles( ...
-        angle(closed),aHR(closed),analysisWindow_deg);
+        angle(closed),aHR(closed),analysisWindow_deg, CaSOI);
 
 CA10 = CA(1);
 CA50 = CA(2);
@@ -660,7 +660,7 @@ for i = 1:size(trialIntervals,1)
 
     [caVariant,~,~,windowStatus(i)] = ...
         FindHeatReleaseAngles( ...
-            angle(closed),aHR(closed),trialIntervals(i,:));
+            angle(closed),aHR(closed),trialIntervals(i,:), CaSOI);
 
     windowCA(i,:) = caVariant(:)';
 end
@@ -737,7 +737,7 @@ for i = 1:numel(filterLengths)
 
     [caVariant,~,~,filterStatus(i)] = ...
         FindHeatReleaseAngles( ...
-            angle(closed),heatVariant,analysisWindow_deg);
+            angle(closed),heatVariant,analysisWindow_deg, CaSOI);
 
     filterCA(i,:) = caVariant(:)';
 end
@@ -846,23 +846,6 @@ if isfolder(backupDir)
 end
 fprintf('Saved metrics.csv, kpi_uncertainty.csv and %d figures to %s\n',numel(plots),trialDir);
 
-function pct = readFuelBlend(names)
-while true
-    fprintf('Enter fuel percentages by volume (Enter = 0). Total must be 100%%.\n');
-    pct = zeros(1,numel(names));
-    for i = 1:numel(names)
-        value = readExhaustValue(sprintf('%s [vol %%]: ', names(i)), 0, 100);
-        if isfinite(value)
-            pct(i) = value;
-        end
-    end
-    if abs(sum(pct)-100) <= 1e-6
-        return
-    end
-    fprintf('Entered total: %g%%. Please re-enter the blend.\n', sum(pct));
-end
-end
-
 
 function report = trialKpiMargins(t, work, workEarlier, vd, rpm, fuelSamples, co2, nox, molarMass)
 % Each column is a KPI. The functions that produce the trial's point
@@ -959,4 +942,5 @@ if isfinite(value) && value >= 0 && value <= upperRange
     u = max(absoluteTolerance,0.05*value) / sqrt(3);
 end
 end
-us(repo)
+
+%%
