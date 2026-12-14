@@ -30,14 +30,14 @@ inside = angle > interval_deg(1) & angle < interval_deg(2);
 a = [interval_deg(1); angle(inside); interval_deg(2)];
 q = interp1(angle,aHR,a,'linear');
 
-totalHeat_J = max(q(angle(inside)>=CaSOI))-min(q(angle(inside)>=CaSOI));
+totalHeat_J = max(q(angle(inside)>=CaSOI));
 
 if ~isfinite(totalHeat_J) || totalHeat_J <= 0
     status = "Unavailable: no positive net heat increment";
     return
 end
 
-target_J = min(q) + [0.1; 0.5; 0.9] * totalHeat_J;
+target_J = [0.1; 0.5; 0.9] * totalHeat_J;
 
 for i = 1:3
 

@@ -584,8 +584,10 @@ aHR(closed) = cumtrapz(angle(closed),aROHR(closed));
 
 % Choose an integration zero.
 % This does not remove negative heat-release rates.
-qReference = interp1( ...
-    angle(closed),aHR(closed),analysisWindow_deg(1));
+minId = find(aROHR <= 0 & angle < angle(aROHR == max(aROHR)), 1, "last");
+CaSOC = interp1(aROHR(minId:(minId+1)), angle(minId:(minId+1)), 0);
+
+qReference = interp1(angle(minId:(minId+1)), aHR(minId:(minId+1)), CaSOC);
 
 aHR(closed) = aHR(closed) - qReference;
 
@@ -608,7 +610,6 @@ disp(CAstatus);
 fCumulative = figure;
 
 subplot(2,1,1);
-
 plot(angle,aROHR,'b','LineWidth',1.5);
 grid on;
 xline(0);
@@ -618,6 +619,7 @@ xlim([-45 130]);
 xlabel('Crank angle [deg]');
 ylabel('aROHR [J/deg]');
 title('PRELIMINARY aROHR: NASA air model');
+
 
 subplot(2,1,2);
 
@@ -847,6 +849,3 @@ end
 fprintf('Saved metrics.csv, kpi_uncertainty.csv and %d figures to %s\n',numel(plots),trialDir);
 
 
-
-
-%%
