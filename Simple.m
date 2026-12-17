@@ -48,15 +48,15 @@ k = run;
 if repeat == "yes"
     k = 1:length(Names);
 end
-for i = k
+for rep = k
 
 
 %% Manual Inputs
 
-CO2_vol_pct = CO2(i);         % The volume percentage of CO2 in the exhaust gasses
-NOx_ppmv = NOx(i);          % The amount of NOx in the exhaust gasses in parts per million
-CaSOI = CaSOIall(i);           % The crank angle at the start of injection [deg]
-FullName = fullfile("Data", "Group18_OME87.5/", Names{i}) ;   % The name of the experimental data file;
+CO2_vol_pct = CO2(rep);         % The volume percentage of CO2 in the exhaust gasses
+NOx_ppmv = NOx(rep);          % The amount of NOx in the exhaust gasses in parts per million
+CaSOI = CaSOIall(rep);           % The crank angle at the start of injection [deg]
+FullName = fullfile("Data", "Group18_OME87.5/", Names{rep}) ;   % The name of the experimental data file;
 %% Load NASA maybe you need it at some point?
 % Global (for the Nasa database in case you wish to use it).
 global Runiv
