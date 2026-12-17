@@ -20,13 +20,43 @@ volperc = 0.01; % Emissions are in volume percentages
 ppm     = 1e-6; % Some are in ppm (also a volume- not a mass-fraction)
 g       = 1e-3;
 s       = 1;
+
+%% repeat
+clear Names CaSOIall emissions CO2 NOx
+fuelPct = [0, 0, 87.5, 12.5]; % The volume % of the fuel, [HVO, GL, B7, OME3]
+repeat ="no";
+run = 6;
+emissions = readtable("Data\Group18_OME87.5\emissions.txt");
+CO2 = emissions{:, "CO2"};
+NOx = emissions{:, "NOx"};
+
+
+Names = dir("Data/Group18_OME87.5/20261203*");
+
+Names = {Names.name};
+
+
+Names = Names(contains(Names, "fdaq.txt"));
+
+CaSOIall(contains(Names, "_14BTDC", IgnoreCase=true)) = 14;
+CaSOIall(contains(Names, "_15BTDC", IgnoreCase=true)) = 15;
+CaSOIall(contains(Names, "_16BTDC", IgnoreCase=true)) = 16;
+CaSOIall(contains(Names, "_18BTDC", IgnoreCase=true)) = 18;
+CaSOIall(contains(Names, "_21BTDC", IgnoreCase=true)) = 21;
+%%
+k = run;
+if repeat == "yes"
+    k = 1:length(Names);
+end
+for i = k
+
+
 %% Manual Inputs
-fuelPct = [0, 0, 100, 0]; % The volume % of the fuel, [HVO, GL, B7, OME3]
-CO2_vol_pct = 1.79;         % The volume percentage of CO2 in the exhaust gasses
-NOx_ppmv = 133;          % The amount of NOx in the exhaust gasses in parts per million
-CaSOI = -14;           % The crank angle at the start of injection [deg]
-FullName = fullfile('Data', 'Diesel_data', ...    % The name of the experimental data file
-    '20261124_0000001_group18_diesel_1.5_14_fdaq.txt');
+
+CO2_vol_pct = CO2(i);         % The volume percentage of CO2 in the exhaust gasses
+NOx_ppmv = NOx(i);          % The amount of NOx in the exhaust gasses in parts per million
+CaSOI = CaSOIall(i);           % The crank angle at the start of injection [deg]
+FullName = fullfile("Data", "Group18_OME87.5/", Names{i}) ;   % The name of the experimental data file;
 %% Load NASA maybe you need it at some point?
 % Global (for the Nasa database in case you wish to use it).
 global Runiv
@@ -612,6 +642,7 @@ fCumulative = figure;
 subplot(2,1,1);
 plot(angle,aROHR,'b','LineWidth',1.5);
 grid on;
+xline(CaSOC, '--r')
 xline(0);
 yline(0);
 xlim([-45 130]);
@@ -619,6 +650,7 @@ xlim([-45 130]);
 xlabel('Crank angle [deg]');
 ylabel('aROHR [J/deg]');
 title('PRELIMINARY aROHR: NASA air model');
+legend('aROHR', 'CASOC')
 
 
 subplot(2,1,2);
@@ -630,16 +662,17 @@ plot( ...
     CA10,target_J(1),'o', ...
     CA50,target_J(2),'ro', ...
     CA90,target_J(3),'mo');
+xline(CaSOC, '--r')
 
-legend('aHR','CA10','CA50','CA90','Location','best');
 
 grid on;
-xline(0);
-yline(0);
+
 xline(analysisWindow_deg(1),'--');
 xline(analysisWindow_deg(2),'--');
+xline(0);
+yline(0);
 xlim([-45 130]);
-
+legend('aHR','CA10','CA50','CA90','CASOC', 'analysis window');
 xlabel('Crank angle [deg]');
 ylabel('Cumulative apparent heat [J]');
 title('PRELIMINARY CA: trial analysis interval');
@@ -847,5 +880,5 @@ if isfolder(backupDir)
     rmdir(backupDir,'s');
 end
 fprintf('Saved metrics.csv, kpi_uncertainty.csv and %d figures to %s\n',numel(plots),trialDir);
-
-
+%%
+end
