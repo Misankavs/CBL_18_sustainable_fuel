@@ -45,7 +45,7 @@ CaSOIall(contains(Names, "_18BTDC", IgnoreCase=true)) = 18;
 CaSOIall(contains(Names, "_21BTDC", IgnoreCase=true)) = 21;
 %%
 k = run;
-if repeat == "yes"
+if repeat == "No"
     k = 1:length(Names);
 end
 for rep = k
@@ -102,8 +102,8 @@ fuelNames = ["HVO","GTL","B7","OME3"];
 % HVO/GTL: doi:10.3389/fmech.2025.1582708, Table 2 (density at 15 C).
 % B7: original project inputs. Pure OME3: Energy & Fuels 35 (2021)
 % 13550, Table S3 (density at 298 K). Reference values are approximate.
-componentDensity = [779.1, 773.1, 836.1, 1020]; % kg/m3
-componentLHV = [44.20, 43.66, 43.00, 19.14];   % MJ/kg
+componentDensity = [780, 773.1, 836, 1067]; % kg/m3
+componentLHV = [44, 43.66, 42.7, 19.2];   % MJ/kg
 exhaustBasis = "wet (assumed)";
 waterMol_pct = NaN;
 
